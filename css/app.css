@@ -510,3 +510,85 @@ a { color: var(--rojo-oscuro); text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- Varias áreas por actividad (actividades conjuntas) ---------- */
+.area-item { display: inline-flex; align-items: center; gap: .25rem; }
+.separador-area { margin: 0 .2rem; color: var(--linea-fuerte); }
+.ficha__area, .tarjeta__area { flex-wrap: wrap; white-space: normal; }
+.ficha__area .area-item, .tarjeta__area .area-item { white-space: nowrap; }
+.det-areas {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: .1rem;
+  font-size: var(--t-mini); font-weight: var(--peso-fuerte);
+  text-transform: uppercase; letter-spacing: .04em;
+}
+
+/* ---------- Fechas especiales: festivos y conmemoraciones ---------- */
+.celda__especiales, .columna__especiales, .dia__especiales {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.especial {
+  display: block;
+  padding: .1rem .45rem; border-radius: var(--radio-sm);
+  font-size: var(--t-mini); font-weight: 600; line-height: 1.25;
+  color: var(--carbon);
+  overflow-wrap: anywhere;
+}
+.especial--festivo { background: var(--rosado-claro); }
+.especial--conmemoracion { background: var(--lila-claro); }
+.especial__tipo {
+  font-size: .66rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--rojo-oscuro);
+}
+.celda__especiales .especial { font-size: .7rem; }
+.dia__especiales .especial { font-size: var(--t-pequeno); padding: .3rem .7rem; }
+.celda--festivo .celda__numero { color: var(--rojo-oscuro); }
+.celda--hoy.celda--festivo .celda__numero { color: var(--accion-texto); }
+
+/* ---------- Formulario: otras áreas organizadoras ---------- */
+.otras-areas {
+  border: 2px solid var(--crema); border-radius: var(--radio-sm);
+  padding: .5rem .8rem;
+  background: var(--superficie-suave);
+}
+.otras-areas summary { cursor: pointer; font-weight: var(--peso-fuerte); font-size: var(--t-pequeno); }
+.otras-areas__campo { margin: .6rem 0 .2rem; padding: 0; border: 0; display: flex; flex-direction: column; gap: .4rem; }
+.otras-areas__lista { display: flex; flex-wrap: wrap; gap: .35rem; }
+.chip-area { position: relative; }
+.chip-area input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.chip-area > span {
+  display: inline-flex; align-items: center; gap: .4rem;
+  min-height: 34px; padding: .2rem .8rem .2rem .55rem;
+  border: 2px solid var(--linea); border-radius: var(--radio-pildora);
+  background: var(--superficie); font-size: var(--t-pequeno); font-weight: 600;
+}
+.chip-area input:checked + span { border-color: var(--acento); background: var(--acento-suave); }
+.chip-area input:focus-visible + span { outline: 3px solid var(--foco); outline-offset: 2px; }
+.chip-area input:disabled + span { border-style: dashed; cursor: not-allowed; }
+
+/* ---------- Ventana de fechas especiales ---------- */
+.fe-form {
+  display: grid; grid-template-columns: 170px minmax(0, 1fr) 160px auto;
+  gap: .5rem .7rem; align-items: end;
+}
+.fe-form__boton { margin-bottom: 0; }
+.fe-form__error { grid-column: 1 / -1; }
+.fe-periodo { font-size: 1.05rem; margin-top: .4rem; }
+.fe-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
+.fe-lista .vacio { color: var(--texto-secundario); font-size: var(--t-pequeno); }
+.fe-item {
+  display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: .6rem; align-items: center;
+  padding: .3rem .4rem; border-bottom: 1px solid var(--crema);
+}
+.fe-item__fecha { font-size: var(--t-pequeno); font-weight: var(--peso-fuerte); color: var(--texto-secundario); }
+.fe-item__nota { font-size: var(--t-mini); color: var(--texto-secundario); }
+#dlg-especiales { width: min(760px, calc(100vw - 2rem)); }
+#dlg-dia-especiales { margin-bottom: .6rem; }
+
+@media (max-width: 720px) {
+  .celda__especiales { display: none; }
+  .fe-form { grid-template-columns: 1fr 1fr; }
+  .fe-form__titulo { grid-column: 1 / -1; order: -1; }
+  .fe-item { grid-template-columns: 1fr auto; }
+  .fe-item__fecha { grid-column: 1 / -1; }
+}

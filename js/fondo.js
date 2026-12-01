@@ -20,6 +20,7 @@
   var hoy = L.esFechaValida(params.get('fecha') || '') ? params.get('fecha') : L.hoy();
   var dias = L.proximosDiasSinDomingo(hoy, 7);
   var listo = { arte: false, datos: false };
+  var recibido = { actividades: null, especiales: null }; // se dibuja cuando llegan ambos
 
   function $(id) { return document.getElementById(id); }
   function el(etiqueta, atributos, hijos) {
@@ -60,8 +61,39 @@
     intentar();
   }
 
+  /** Áreas de la actividad (varias si es conjunta): punto de color y nombre corto. */
+  function etiquetasAreas(a) {
+    var hijos = [];
+    L.areasDe(a).forEach(function (id, i) {
+      if (i) hijos.push(el('span', { clase: 'separador-area', texto: '·' }));
+      hijos.push(el('span', { clase: 'area-item' }, [
+        el('span', { clase: 'punto', estilo: '--color-area:' + area(id).color }),
+        area(id).corto || area(id).nombre
+      ]));
+    });
+    return el('span', { clase: 'act__area' }, hijos);
+  }
+
+  /** Festivos y conmemoraciones del día, arriba de las actividades. */
+  function especialesDe(especiales, dia) {
+    var esp = L.especialesDelDia(especiales, dia);
+    if (!esp.length) return null;
+    return el('ul', { clase: 'dia__especiales' }, esp.map(function (x) {
+      return el('li', { clase: 'esp esp--' + x.tipo }, [
+        x.tipo === 'festivo' ? el('span', { clase: 'esp__tipo', texto: 'Festivo' }) : null,
+        x.tipo === 'festivo' ? ' ' : null,
+        x.titulo
+      ]);
+    }));
+  }
+
   /* ---------- Franja ---------- */
-  function dibujar(lista) {
+  function intentarDibujar() {
+    if (recibido.actividades && recibido.especiales) dibujar(recibido.actividades, recibido.especiales);
+  }
+
+  function dibujar(lista, guardadas) {
+    var especiales = L.especialesEnRango(dias[0], dias[dias.length - 1], guardadas);
     var cont = $('dias');
     cont.textContent = '';
     dias.forEach(function (dia) {
@@ -74,10 +106,7 @@
       delDia.forEach(function (a) {
         var varios = a.fin && a.fin !== a.inicio;
         ul.appendChild(el('li', { clase: 'act', estilo: '--color-area:' + area(a.area).color }, [
-          el('span', { clase: 'act__area' }, [
-            el('span', { clase: 'punto', estilo: '--color-area:' + area(a.area).color }),
-            area(a.area).corto || area(a.area).nombre
-          ]),
+          etiquetasAreas(a),
           ' ',
           el('span', { clase: 'act__titulo', texto: a.titulo }),
           a.horaInicio ? ' ' : null,
@@ -92,6 +121,7 @@
           el('span', { clase: 'dia__fecha', texto: fd.d + ' ' + L.nombreMes(fd.m).slice(0, 3) }),
           esHoy ? el('span', { clase: 'dia__hoy', texto: 'Hoy' }) : null
         ]),
+        especialesDe(especiales, dia),
         ul
       ]));
     });
@@ -145,6 +175,13 @@
 
   cargarArte();
   datos.iniciar({ conSesion: false }).then(function () {
-    datos.suscribir(dias[0], dias[dias.length - 1], dibujar, fallar);
+    datos.suscribirEspeciales(dias[0], dias[dias.length - 1], function (lista) {
+      recibido.especiales = lista;
+      intentarDibujar();
+    });
+    datos.suscribir(dias[0], dias[dias.length - 1], function (lista) {
+      recibido.actividades = lista;
+      intentarDibujar();
+    }, fallar);
   }).catch(fallar);
 })();

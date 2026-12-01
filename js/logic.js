@@ -21,6 +21,8 @@
   var DIAS_CORTOS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
 
   var MAX_TITULO = 140;
+  var MAX_AREAS = 3;            // área principal + hasta 2 más (actividades conjuntas)
+  var MAX_TITULO_ESPECIAL = 80;
   var DURACION_CRUCE = 60; // minutos que se asumen para revisar cruces
 
   /* ------------------------------------------------------------------ */
@@ -156,13 +158,26 @@
    */
   function normalizar(act) {
     var inicio = String(act.inicio || '').trim();
+    var area = String(act.area || '').trim();
+    // Áreas adicionales (actividad conjunta): sin repetidos y sin la principal.
+    var extra = [];
+    (Array.isArray(act.areasExtra) ? act.areasExtra : []).forEach(function (x) {
+      x = String(x || '').trim();
+      if (x && x !== area && extra.indexOf(x) === -1) extra.push(x);
+    });
     return {
       titulo: String(act.titulo || '').trim().replace(/\s+/g, ' '),
-      area: String(act.area || '').trim(),
+      area: area,
+      areasExtra: extra,
       inicio: inicio,
       fin: String(act.fin || '').trim() || inicio,
       horaInicio: String(act.horaInicio || '').trim()
     };
+  }
+
+  /** Todas las áreas de una actividad: la principal y las adicionales. */
+  function areasDe(act) {
+    return [act.area].concat(Array.isArray(act.areasExtra) ? act.areasExtra : []).filter(Boolean);
   }
 
   /**
@@ -178,6 +193,8 @@
 
     if (!a.area) e.area = 'Elige el área que organiza la actividad.';
     else if (op.areas && op.areas.indexOf(a.area) === -1) e.area = 'El área elegida no existe.';
+    else if (a.areasExtra.length > MAX_AREAS - 1) e.area = 'Una actividad puede tener máximo ' + MAX_AREAS + ' áreas organizadoras.';
+    else if (op.areas && a.areasExtra.some(function (x) { return op.areas.indexOf(x) === -1; })) e.area = 'Una de las áreas elegidas no existe.';
 
     if (!a.titulo) e.titulo = 'Escribe el nombre de la actividad.';
     else if (a.titulo.length > MAX_TITULO) e.titulo = 'El nombre puede tener máximo ' + MAX_TITULO + ' caracteres.';
@@ -199,19 +216,23 @@
   }
 
   /**
-   * Valida un lote de filas del formulario (todas de la misma área).
+   * Valida un lote de filas del formulario (todas con las mismas áreas).
+   * areas: id del área principal, o [principal, adicional1, adicional2].
    * fila: { inicio, titulo, varios (bool), fin, horaInicio }
    * Las filas sin nombre, sin hora y sin "varios días" se ignoran.
    * Devuelve { ok, actividades: [{ fila, actividad }], errores: { fila: {campo: msg} }, general }.
    */
-  function validarLote(area, filas, opciones) {
+  function validarLote(areas, filas, opciones) {
     var op = opciones || {};
+    var lista = Array.isArray(areas) ? areas : [areas];
+    var area = lista[0] || '';
+    var areasExtra = lista.slice(1);
     var r = { ok: false, actividades: [], errores: {}, general: '' };
     filas.forEach(function (f, i) {
       var titulo = String(f.titulo || '').trim();
       if (!titulo && !f.horaInicio && !f.varios) return; // fila vacía
       var act = normalizar({
-        area: area, titulo: titulo, inicio: f.inicio,
+        area: area, areasExtra: areasExtra, titulo: titulo, inicio: f.inicio,
         fin: f.varios ? f.fin : f.inicio, horaInicio: f.horaInicio
       });
       var v = validar(act, op);
@@ -226,6 +247,92 @@
     }
     r.ok = !r.general && !Object.keys(r.errores).length;
     return r;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Festivos de Colombia y fechas especiales                            */
+  /* ------------------------------------------------------------------ */
+
+  /** Domingo de Pascua (algoritmo gregoriano anónimo). */
+  function domingoDePascua(a) {
+    var b = a % 19, c = Math.floor(a / 100), d = a % 100;
+    var e = Math.floor(c / 4), f = c % 4, g = Math.floor((c + 8) / 25);
+    var h = Math.floor((c - g + 1) / 3);
+    var i = (19 * b + c - e - h + 15) % 30;
+    var k = Math.floor(d / 4), l = d % 4;
+    var m = (32 + 2 * f + 2 * k - i - l) % 7;
+    var n = Math.floor((b + 11 * i + 22 * m) / 451);
+    var mes = Math.floor((i + m - 7 * n + 114) / 31);
+    var dia = ((i + m - 7 * n + 114) % 31) + 1;
+    return aTexto(a, mes, dia);
+  }
+
+  /** Ley Emiliani: si no cae en lunes, se traslada al lunes siguiente. */
+  function alLunes(fecha) {
+    var ds = diaSemana(fecha);
+    return ds === 0 ? fecha : sumarDias(fecha, 7 - ds);
+  }
+
+  /** Festivos oficiales de Colombia de un año (Ley 51 de 1983), ordenados. */
+  function festivosColombia(a) {
+    var f = function (m, d) { return aTexto(a, m, d); };
+    var pascua = domingoDePascua(a);
+    var lista = [
+      { fecha: f(1, 1), titulo: 'Año Nuevo' },
+      { fecha: alLunes(f(1, 6)), titulo: 'Día de los Reyes Magos' },
+      { fecha: alLunes(f(3, 19)), titulo: 'Día de San José' },
+      { fecha: sumarDias(pascua, -3), titulo: 'Jueves Santo' },
+      { fecha: sumarDias(pascua, -2), titulo: 'Viernes Santo' },
+      { fecha: f(5, 1), titulo: 'Día del Trabajo' },
+      { fecha: sumarDias(pascua, 43), titulo: 'Ascensión del Señor' },
+      { fecha: sumarDias(pascua, 64), titulo: 'Corpus Christi' },
+      { fecha: sumarDias(pascua, 71), titulo: 'Sagrado Corazón de Jesús' },
+      { fecha: alLunes(f(6, 29)), titulo: 'San Pedro y San Pablo' },
+      { fecha: f(7, 20), titulo: 'Día de la Independencia' },
+      { fecha: f(8, 7), titulo: 'Batalla de Boyacá' },
+      { fecha: alLunes(f(8, 15)), titulo: 'Asunción de la Virgen' },
+      { fecha: alLunes(f(10, 12)), titulo: 'Día de la Raza' },
+      { fecha: alLunes(f(11, 1)), titulo: 'Día de Todos los Santos' },
+      { fecha: alLunes(f(11, 11)), titulo: 'Independencia de Cartagena' },
+      { fecha: f(12, 8), titulo: 'Inmaculada Concepción' },
+      { fecha: f(12, 25), titulo: 'Navidad' }
+    ];
+    return lista.map(function (x) {
+      return { fecha: x.fecha, titulo: x.titulo, tipo: 'festivo', automatico: true };
+    }).sort(function (x, y) { return x.fecha < y.fecha ? -1 : 1; });
+  }
+
+  /**
+   * Fechas especiales de un rango: los festivos automáticos más las que
+   * guardó el administrador (festivos adicionales y conmemoraciones).
+   */
+  function especialesEnRango(desde, hasta, guardadas) {
+    var r = [];
+    for (var a = leerFecha(desde).a; a <= leerFecha(hasta).a; a++) {
+      festivosColombia(a).forEach(function (x) { if (x.fecha >= desde && x.fecha <= hasta) r.push(x); });
+    }
+    (guardadas || []).forEach(function (x) { if (x.fecha >= desde && x.fecha <= hasta) r.push(x); });
+    return r.sort(function (x, y) {
+      if (x.fecha !== y.fecha) return x.fecha < y.fecha ? -1 : 1;
+      if (x.tipo !== y.tipo) return x.tipo === 'festivo' ? -1 : 1; // festivos primero
+      return String(x.titulo).localeCompare(String(y.titulo), 'es');
+    });
+  }
+
+  /** Fechas especiales de un día (de una lista ya calculada con especialesEnRango). */
+  function especialesDelDia(lista, dia) {
+    return lista.filter(function (x) { return x.fecha === dia; });
+  }
+
+  /** Valida una fecha especial: { fecha, titulo, tipo }. */
+  function validarEspecial(x) {
+    var e = {};
+    var titulo = String(x.titulo || '').trim();
+    if (!esFechaValida(String(x.fecha || ''))) e.fecha = 'Indica una fecha válida.';
+    if (!titulo) e.titulo = 'Escribe el nombre de la fecha especial.';
+    else if (titulo.length > MAX_TITULO_ESPECIAL) e.titulo = 'El nombre puede tener máximo ' + MAX_TITULO_ESPECIAL + ' caracteres.';
+    if (['festivo', 'conmemoracion'].indexOf(x.tipo) === -1) e.tipo = 'Elige si es festivo o conmemoración.';
+    return { ok: Object.keys(e).length === 0, errores: e };
   }
 
   /** ¿La actividad ocurre (total o parcialmente) en ese día? */
@@ -384,14 +491,16 @@
 
   var API = {
     MESES: MESES, DIAS: DIAS, DIAS_CORTOS: DIAS_CORTOS,
-    MAX_TITULO: MAX_TITULO,
+    MAX_TITULO: MAX_TITULO, MAX_AREAS: MAX_AREAS, MAX_TITULO_ESPECIAL: MAX_TITULO_ESPECIAL,
     aTexto: aTexto, leerFecha: leerFecha, esFechaValida: esFechaValida,
     diasDelMes: diasDelMes, sumarDias: sumarDias, diferenciaDias: diferenciaDias,
     diaSemana: diaSemana, esFinDeSemana: esFinDeSemana, inicioSemana: inicioSemana,
     diasDeSemana: diasDeSemana, rangoDias: rangoDias, sumarMeses: sumarMeses,
     matrizMes: matrizMes, hoy: hoy, proximosDiasSinDomingo: proximosDiasSinDomingo,
     esHoraValida: esHoraValida, aMinutos: aMinutos,
-    normalizar: normalizar, validar: validar, validarLote: validarLote, ocurreEn: ocurreEn, tocaRango: tocaRango,
+    normalizar: normalizar, areasDe: areasDe, validar: validar, validarLote: validarLote,
+    domingoDePascua: domingoDePascua, festivosColombia: festivosColombia,
+    especialesEnRango: especialesEnRango, especialesDelDia: especialesDelDia, validarEspecial: validarEspecial, ocurreEn: ocurreEn, tocaRango: tocaRango,
     comparar: comparar, actividadesDelDia: actividadesDelDia, actividadesQueInician: actividadesQueInician,
     buscarCruces: buscarCruces,
     nombreMes: nombreMes, mayuscula: mayuscula, formatoMes: formatoMes,

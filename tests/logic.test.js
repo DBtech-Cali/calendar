@@ -80,7 +80,7 @@ test('validaciones con mensajes claros', () => {
 
 test('normalizar completa la fecha final, recorta textos y solo deja los campos del modelo', () => {
   const n = L.normalizar({ titulo: '  Misa   de  envío ', area: 'pastoral', inicio: '2026-11-17', responsable: 'x', serie: 'y' });
-  assert.deepEqual(n, { titulo: 'Misa de envío', area: 'pastoral', inicio: '2026-11-17', fin: '2026-11-17', horaInicio: '' });
+  assert.deepEqual(n, { titulo: 'Misa de envío', area: 'pastoral', areasExtra: [], inicio: '2026-11-17', fin: '2026-11-17', horaInicio: '' });
 });
 
 test('una visita de 4 días aparece en los 4 días', () => {
@@ -115,7 +115,7 @@ test('formulario por lote: ignora filas vacías y arma las actividades', () => {
   assert.ok(r.ok);
   assert.equal(r.actividades.length, 2);
   assert.deepEqual(r.actividades[1].actividad,
-    { titulo: 'Visita del delegado inspectorial de pastoral', area: 'pastoral', inicio: '2026-11-25', fin: '2026-11-28', horaInicio: '' });
+    { titulo: 'Visita del delegado inspectorial de pastoral', area: 'pastoral', areasExtra: [], inicio: '2026-11-25', fin: '2026-11-28', horaInicio: '' });
   assert.equal(r.actividades[0].actividad.fin, '2026-11-22', 'un solo día: fin = inicio');
 });
 
@@ -185,4 +185,48 @@ test('próximos 7 días sin domingo (franja del fondo y widget)', () => {
   assert.deepEqual(L.proximosDiasSinDomingo('2026-11-29', 7),
     ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-07']);
   assert.ok(L.proximosDiasSinDomingo('2026-11-25', 7).every((d) => L.diaSemana(d) !== 6));
+});
+
+test('actividades conjuntas: hasta 3 áreas, sin repetir la principal', () => {
+  const ops = { areas: ['gestion-humana', 'pastoral', 'administracion', 'sst'] };
+  const n = L.normalizar({ titulo: 'Fiesta de los empleados', area: 'gestion-humana', areasExtra: ['pastoral', 'gestion-humana', 'pastoral', 'administracion'], inicio: '2026-12-11' });
+  assert.deepEqual(n.areasExtra, ['pastoral', 'administracion']);
+  assert.deepEqual(L.areasDe(n), ['gestion-humana', 'pastoral', 'administracion']);
+  assert.ok(L.validar(n, ops).ok);
+  assert.match(L.validar(Object.assign({}, n, { areasExtra: ['pastoral', 'administracion', 'sst'] }), ops).errores.area, /máximo 3/);
+  assert.ok(L.validar(Object.assign({}, n, { areasExtra: ['inventada'] }), ops).errores.area);
+  assert.deepEqual(L.areasDe({ area: 'sst' }), ['sst'], 'actividades antiguas sin areasExtra');
+  const lote = L.validarLote(['gestion-humana', 'pastoral'], [{ inicio: '2026-12-11', titulo: 'Fiesta' }], ops);
+  assert.ok(lote.ok);
+  assert.deepEqual(lote.actividades[0].actividad.areasExtra, ['pastoral']);
+});
+
+test('festivos de Colombia 2026 y 2027 (Ley Emiliani y Semana Santa)', () => {
+  const f26 = L.festivosColombia(2026).map((x) => x.fecha);
+  assert.deepEqual(f26, ['2026-01-01', '2026-01-12', '2026-03-23', '2026-04-02', '2026-04-03', '2026-05-01',
+    '2026-05-18', '2026-06-08', '2026-06-15', '2026-06-29', '2026-07-20', '2026-08-07', '2026-08-17',
+    '2026-10-12', '2026-11-02', '2026-11-16', '2026-12-08', '2026-12-25']);
+  assert.equal(L.domingoDePascua(2027), '2027-03-28');
+  const f27 = L.festivosColombia(2027).map((x) => x.fecha);
+  assert.deepEqual(f27, ['2027-01-01', '2027-01-11', '2027-03-22', '2027-03-25', '2027-03-26', '2027-05-01',
+    '2027-05-10', '2027-05-31', '2027-06-07', '2027-07-05', '2027-07-20', '2027-08-07', '2027-08-16',
+    '2027-10-18', '2027-11-01', '2027-11-15', '2027-12-08', '2027-12-25']);
+});
+
+test('fechas especiales: festivos automáticos más las del administrador', () => {
+  const guardadas = [
+    { id: 'c1', fecha: '2026-12-11', titulo: 'Día del santo', tipo: 'conmemoracion' },
+    { id: 'c2', fecha: '2026-12-08', titulo: 'Día del contador', tipo: 'conmemoracion' },
+    { id: 'c3', fecha: '2027-01-05', titulo: 'Fuera del rango', tipo: 'conmemoracion' }
+  ];
+  const r = L.especialesEnRango('2026-11-30', '2027-01-03', guardadas);
+  const dia8 = L.especialesDelDia(r, '2026-12-08');
+  assert.deepEqual(dia8.map((x) => x.titulo), ['Inmaculada Concepción', 'Día del contador'], 'festivo primero');
+  assert.equal(L.especialesDelDia(r, '2026-12-11')[0].tipo, 'conmemoracion');
+  assert.ok(r.some((x) => x.fecha === '2027-01-01'), 'abarca el cambio de año');
+  assert.ok(!r.some((x) => x.id === 'c3'));
+  assert.ok(L.validarEspecial({ fecha: '2026-12-11', titulo: 'Día del contador', tipo: 'conmemoracion' }).ok);
+  assert.ok(L.validarEspecial({ fecha: '2026-12-11', titulo: '', tipo: 'conmemoracion' }).errores.titulo);
+  assert.ok(L.validarEspecial({ fecha: '2026-12-11', titulo: 'x', tipo: 'otro' }).errores.tipo);
+  assert.ok(L.validarEspecial({ fecha: 'mañana', titulo: 'x', tipo: 'festivo' }).errores.fecha);
 });

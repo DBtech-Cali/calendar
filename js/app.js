@@ -19,8 +19,11 @@
     fecha: L.hoy(),              // fecha de referencia del periodo visible
     hoy: L.hoy(),
     actividades: [],
+    especialesGuardadas: [],     // fechas especiales del administrador (periodo visible)
+    especiales: [],              // festivos automáticos + guardadas (periodo visible)
     ocultas: leerOcultas(),      // ids de áreas ocultas por el filtro
     cancelar: null,              // cancelar suscripción actual
+    cancelarEspeciales: null,
     editando: null,              // actividad que se edita (o null si son nuevas)
     cruces: 0,                   // cuántas filas del formulario tienen cruces
     confirmarCruce: false,
@@ -71,8 +74,40 @@
     return el('span', { clase: 'punto', 'aria-hidden': 'true', estilo: '--color-area:' + area(idArea).color });
   }
 
+  /** Una actividad conjunta se muestra si alguna de sus áreas está visible. */
   function visibles() {
-    return estado.actividades.filter(function (a) { return estado.ocultas.indexOf(a.area) === -1; });
+    return estado.actividades.filter(function (a) {
+      return L.areasDe(a).some(function (id) { return estado.ocultas.indexOf(id) === -1; });
+    });
+  }
+
+  /** Nombres de las áreas de una actividad: "Gestión Humana, Pastoral y Administración". */
+  function nombresAreas(a, cortos) {
+    var n = L.areasDe(a).map(function (id) { return cortos ? nombreCorto(id) : area(id).nombre; });
+    return n.length > 1 ? n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1] : n[0];
+  }
+
+  /** Etiqueta con punto de color y nombre de cada área (varias en conjuntas). */
+  function etiquetasAreas(a, clase, cortos) {
+    var hijos = [];
+    L.areasDe(a).forEach(function (id, i) {
+      if (i) hijos.push(el('span', { clase: 'separador-area', 'aria-hidden': 'true', texto: '·' }));
+      hijos.push(el('span', { clase: 'area-item' }, [punto(id), cortos ? nombreCorto(id) : area(id).nombre]));
+    });
+    return el('span', { clase: clase }, hijos);
+  }
+
+  /** Píldoras de fechas especiales (festivos y conmemoraciones) de un día. */
+  function especialesDe(dia, clase) {
+    var lista = L.especialesDelDia(estado.especiales, dia);
+    if (!lista.length) return null;
+    return el('ul', { clase: clase }, lista.map(function (x) {
+      return el('li', { clase: 'especial especial--' + x.tipo }, [
+        x.tipo === 'festivo' ? el('span', { clase: 'especial__tipo', texto: 'Festivo' }) : null,
+        x.tipo === 'festivo' ? ' ' : null,
+        x.titulo
+      ]);
+    }));
   }
 
   var tNotificacion;
@@ -114,6 +149,13 @@
     }, function (err) {
       mostrarError('No se pudieron cargar las actividades. ' + err.message);
     });
+    if (estado.cancelarEspeciales) estado.cancelarEspeciales();
+    estado.especialesGuardadas = [];
+    estado.cancelarEspeciales = datos.suscribirEspeciales(r.desde, r.hasta, function (lista) {
+      estado.especialesGuardadas = lista;
+      dibujar();
+      if ($('dlg-especiales').open) llenarEspeciales();
+    });
   }
 
   function irA(fecha) {
@@ -147,6 +189,8 @@
 
   /* ---------- Dibujo general ---------- */
   function dibujar() {
+    var rv = rangoVisible();
+    estado.especiales = L.especialesEnRango(rv.desde, rv.hasta, estado.especialesGuardadas);
     var f = L.leerFecha(estado.fecha);
     var titulo;
     if (estado.vista === 'mes') {
@@ -211,10 +255,13 @@
     // Las de varios días se muestran una sola vez, el día en que empiezan.
     var delDia = L.actividadesQueInician(lista, dia, primerDia);
     var clases = ['celda'];
+    var especiales = L.especialesDelDia(estado.especiales, dia);
     if (fd.m !== mesVisible) clases.push('celda--fuera');
     if (dia === estado.hoy) clases.push('celda--hoy');
+    if (especiales.some(function (x) { return x.tipo === 'festivo'; })) clases.push('celda--festivo');
 
     var etiquetaDia = L.mayuscula(L.formatoFechaLarga(dia)) + (dia === estado.hoy ? ' (hoy)' : '') +
+      especiales.map(function (x) { return ', ' + (x.tipo === 'festivo' ? 'festivo: ' : '') + x.titulo; }).join('') +
       ', ' + (delDia.length === 0 ? 'sin actividades' : delDia.length === 1 ? '1 actividad' : delDia.length + ' actividades');
 
     var celda = el('div', { clase: clases.join(' ') });
@@ -222,6 +269,10 @@
       type: 'button', clase: 'celda__numero', 'aria-label': etiquetaDia,
       onclick: function () { abrirDia(dia); }
     }, [el('span', { texto: String(fd.d) })]));
+
+    // Fechas especiales arriba, antes de las actividades.
+    var esp = especialesDe(dia, 'celda__especiales');
+    if (esp) celda.appendChild(esp);
 
     // Escritorio: todas las actividades del día (la celda crece lo necesario).
     if (delDia.length) {
@@ -248,14 +299,14 @@
     var varios = a.fin && a.fin !== a.inicio;
     var hora = a.horaInicio ? L.formatoHora(a.horaInicio) : '';
     var rango = varios ? L.formatoRangoBreve(a.inicio, a.fin) : '';
-    var etiqueta = area(a.area).nombre + ': ' + a.titulo + (hora ? ', ' + hora : '') + (rango ? ', ' + rango : '');
+    var etiqueta = nombresAreas(a) + ': ' + a.titulo + (hora ? ', ' + hora : '') + (rango ? ', ' + rango : '');
     // Todo en una misma línea: ÁREA · actividad · hora · fechas (si existen).
     return el('button', {
       type: 'button', clase: clase, estilo: '--color-area:' + area(a.area).color,
       'aria-label': etiqueta,
       onclick: function () { abrirDetalle(a); }
     }, [
-      el('span', { clase: clase + '__area' }, [punto(a.area), nombreCorto(a.area)]),
+      etiquetasAreas(a, clase + '__area', true),
       ' ',
       el('span', { clase: clase + '__titulo', texto: a.titulo }),
       hora ? ' ' : null,
@@ -294,6 +345,8 @@
           onclick: function () { pedirSesion(function () { abrirFormulario(null, dia); }); }
         }, [el('span', { 'aria-hidden': 'true', texto: '+' })])
       ]));
+      var esp = especialesDe(dia, 'columna__especiales');
+      if (esp) col.appendChild(esp);
       var ul = el('ul', { clase: 'lista-actividades' });
       if (!delDia.length) ul.appendChild(el('li', { clase: 'vacio', texto: 'Sin actividades' }));
       delDia.forEach(function (a) { ul.appendChild(el('li', null, [ficha(a, 'tarjeta')])); });
@@ -341,6 +394,11 @@
 
   function llenarDia(dia) {
     $('dlg-dia-titulo').textContent = L.mayuscula(L.formatoFechaLarga(dia));
+    var cont = $('dlg-dia-especiales');
+    cont.textContent = '';
+    var esp = especialesDe(dia, 'dia__especiales');
+    if (esp) cont.appendChild(esp);
+    cont.hidden = !esp;
     var ul = $('dlg-dia-lista');
     ul.textContent = '';
     var delDia = L.actividadesQueInician(visibles(), dia, rangoVisible().desde);
@@ -358,9 +416,7 @@
     estado.detalle = a;
     var etq = $('det-area');
     etq.textContent = '';
-    etq.style.setProperty('--color-area', area(a.area).color);
-    etq.appendChild(punto(a.area));
-    etq.appendChild(document.createTextNode(area(a.area).nombre));
+    etq.appendChild(etiquetasAreas(a, 'det-areas', false));
     $('det-titulo').textContent = a.titulo;
     $('det-fecha').textContent = L.formatoRango(a.inicio, a.fin);
     // La hora solo se muestra si existe.
@@ -375,6 +431,77 @@
     var b = $('btn-sesion');
     b.textContent = activa ? 'Salir' : 'Ingresar para editar';
     b.setAttribute('aria-label', activa ? 'Salir del modo de edición' : 'Ingresar con la contraseña para editar');
+    // Solo el administrador ve el botón de fechas especiales.
+    $('btn-especiales').hidden = !datos.esAdmin();
+    if (!datos.esAdmin()) cerrar($('dlg-especiales'));
+  }
+
+  /* ---------- Fechas especiales (solo administrador) ---------- */
+  function abrirEspeciales() {
+    $('fe-fecha').value = $('fe-fecha').value || estado.hoy;
+    $('fe-titulo').value = '';
+    $('fe-tipo').value = 'conmemoracion';
+    $('e-especial').textContent = '';
+    llenarEspeciales();
+    abrir($('dlg-especiales'));
+    $('fe-fecha').focus();
+  }
+
+  function llenarEspeciales() {
+    var rv = rangoVisible();
+    $('fe-periodo').textContent = 'Del periodo visible (' + L.formatoRango(rv.desde, rv.hasta).replace(/^Del /, 'del ') + ')';
+    var ul = $('fe-lista');
+    ul.textContent = '';
+    var lista = estado.especiales;
+    if (!lista.length) ul.appendChild(el('li', { clase: 'vacio', texto: 'No hay fechas especiales en este periodo.' }));
+    lista.forEach(function (x) {
+      ul.appendChild(el('li', { clase: 'fe-item' }, [
+        el('span', { clase: 'fe-item__fecha', texto: L.mayuscula(L.formatoFechaCorta(x.fecha)) }),
+        el('span', { clase: 'especial especial--' + x.tipo }, [
+          x.tipo === 'festivo' ? el('span', { clase: 'especial__tipo', texto: 'Festivo' }) : null,
+          x.tipo === 'festivo' ? ' ' : null,
+          x.titulo
+        ]),
+        x.automatico
+          ? el('span', { clase: 'fe-item__nota', texto: 'Automático' })
+          : el('button', {
+            type: 'button', clase: 'boton boton--pequeno',
+            'aria-label': 'Quitar ' + x.titulo + ' del ' + L.formatoFechaLarga(x.fecha),
+            onclick: function () { quitarEspecial(x); }
+          }, ['Quitar'])
+      ]));
+    });
+  }
+
+  function guardarEspecial(ev) {
+    ev.preventDefault();
+    var datosEsp = { fecha: $('fe-fecha').value, titulo: $('fe-titulo').value.trim(), tipo: $('fe-tipo').value };
+    var v = L.validarEspecial(datosEsp);
+    if (!v.ok) {
+      $('e-especial').textContent = Object.keys(v.errores).map(function (k) { return v.errores[k]; }).join(' ');
+      return;
+    }
+    var b = $('btn-guardar-especial');
+    b.disabled = true;
+    datos.crearEspecial(datosEsp).then(function () {
+      $('fe-titulo').value = '';
+      $('e-especial').textContent = '';
+      notificar('Fecha especial guardada.');
+      var rv = rangoVisible();
+      if (datosEsp.fecha < rv.desde || datosEsp.fecha > rv.hasta) irA(datosEsp.fecha);
+      $('fe-titulo').focus();
+    }).catch(function (err) {
+      $('e-especial').textContent = 'No se pudo guardar. ' + err.message;
+    }).then(function () { b.disabled = false; });
+  }
+
+  function quitarEspecial(x) {
+    if (!window.confirm('¿Quitar «' + x.titulo + '» del ' + L.formatoFechaLarga(x.fecha) + '?')) return;
+    datos.eliminarEspecial(x.id).then(function () {
+      notificar('Fecha especial quitada.');
+    }).catch(function (err) {
+      $('e-especial').textContent = 'No se pudo quitar. ' + err.message;
+    });
   }
 
   /** Ejecuta `accion` si hay sesión; si no, pide la contraseña primero. */
@@ -397,7 +524,9 @@
       var p = estado.pendiente;
       estado.pendiente = null;
       cerrar($('dlg-clave'));
-      notificar('Ingresaste. Ya puedes agregar y editar actividades.');
+      notificar(datos.esAdmin()
+        ? 'Ingresaste como administrador. Puedes editar actividades y fechas especiales.'
+        : 'Ingresaste. Ya puedes agregar y editar actividades.');
       if (p) p();
     }).catch(function (err) {
       $('e-clave').textContent = err.message;
@@ -493,6 +622,7 @@
     $('form-titulo').textContent = nueva ? 'Agregar actividades' : 'Editar actividad';
     $('f-area').value = act ? act.area : preferencia('ultima-area', '');
     if (!AREAS[$('f-area').value]) $('f-area').value = '';
+    ponerAreasExtra(act && Array.isArray(act.areasExtra) ? act.areasExtra : []);
     $('f-area').removeAttribute('aria-invalid');
     $('e-area').textContent = '';
     $('e-general').textContent = '';
@@ -516,6 +646,35 @@
     else if (!dia && nueva) campo(filas()[0], 'inicio').focus();
     else campo(filas()[0], 'titulo').focus();
     revisarCruces();
+  }
+
+  /* Actividades conjuntas: áreas adicionales (hasta MAX_AREAS - 1). */
+  function checksAreasExtra() { return Array.prototype.slice.call(document.querySelectorAll('#f-areas-extra input')); }
+
+  function ponerAreasExtra(ids) {
+    checksAreasExtra().forEach(function (c) { c.checked = ids.indexOf(c.value) !== -1; });
+    $('otras-areas').open = ids.length > 0;
+    ajustarAreasExtra();
+  }
+
+  /** Oculta el área principal de la lista y limita a 2 adicionales. */
+  function ajustarAreasExtra() {
+    var principal = $('f-area').value;
+    var marcadas = 0;
+    checksAreasExtra().forEach(function (c) {
+      if (c.value === principal) c.checked = false;
+      c.closest('.chip-area').hidden = c.value === principal;
+      if (c.checked) marcadas++;
+    });
+    var lleno = marcadas >= L.MAX_AREAS - 1;
+    checksAreasExtra().forEach(function (c) { c.disabled = lleno && !c.checked; });
+    $('ayuda-areas').textContent = lleno
+      ? 'Ya elegiste el máximo de ' + (L.MAX_AREAS - 1) + ' áreas adicionales.'
+      : 'Solo si la actividad la organizan varias áreas. Máximo ' + (L.MAX_AREAS - 1) + '.';
+  }
+
+  function areasDelFormulario() {
+    return [$('f-area').value].concat(checksAreasExtra().filter(function (c) { return c.checked; }).map(function (c) { return c.value; }));
   }
 
   /** Pasa a la fila siguiente (y la crea si es la última). */
@@ -676,7 +835,7 @@
   function enviarFormulario(ev) {
     ev.preventDefault();
     var idArea = $('f-area').value;
-    var r = L.validarLote(idArea, filas().map(leerFila), { areas: IDS_AREAS, maxDias: C.maxDiasDuracion });
+    var r = L.validarLote(areasDelFormulario(), filas().map(leerFila), { areas: IDS_AREAS, maxDias: C.maxDiasDuracion });
     if (!r.ok) { mostrarErrores(r); return; }
     limpiarErrores();
 
@@ -749,6 +908,13 @@
     var selArea = $('f-area');
     selArea.appendChild(el('option', { value: '', texto: 'Elige un área' }));
     C.areas.forEach(function (a) { selArea.appendChild(el('option', { value: a.id, texto: a.nombre })); });
+    var extra = $('f-areas-extra');
+    C.areas.forEach(function (a) {
+      extra.appendChild(el('label', { clase: 'chip-area', estilo: '--color-area:' + a.color }, [
+        el('input', { type: 'checkbox', value: a.id, onchange: ajustarAreasExtra }),
+        el('span', null, [punto(a.id), a.nombre])
+      ]));
+    });
 
     L.MESES.forEach(function (m, i) { $('ir-mes').appendChild(el('option', { value: String(i + 1), texto: L.mayuscula(m) })); });
     var anioActual = L.leerFecha(estado.hoy).a;
@@ -773,6 +939,8 @@
       else pedirSesion(function () {});
     });
     $('form-clave').addEventListener('submit', enviarClave);
+    $('btn-especiales').addEventListener('click', abrirEspeciales);
+    $('form-especial').addEventListener('submit', guardarEspecial);
     datos.alCambiarSesion(actualizarSesion);
 
     // Diálogos.
@@ -801,7 +969,7 @@
 
     // Formulario por filas.
     $('form-actividad').addEventListener('submit', enviarFormulario);
-    $('f-area').addEventListener('change', revisarCruces);
+    $('f-area').addEventListener('change', function () { ajustarAreasExtra(); revisarCruces(); });
     $('btn-agregar-fila').addEventListener('click', function () {
       var ultima = filas()[filas().length - 1];
       var nueva = agregarFila({ inicio: ultima ? campo(ultima, 'inicio').value : '' });

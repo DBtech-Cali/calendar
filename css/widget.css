@@ -161,3 +161,19 @@ button { font: inherit; color: inherit; }
   .w-modo__opcion { flex: 1; }
   .w-dia--pasado .w-lista { display: none; } /* en ventana pequeña, días pasados solo con el encabezado */
 }
+
+/* ---------- Actividades conjuntas y fechas especiales ---------- */
+.area-item { display: inline-flex; align-items: center; gap: .3em; }
+.separador-area { margin: 0 .25em; color: var(--linea-fuerte); }
+.w-act__area { flex-wrap: wrap; white-space: normal; }
+.w-act__area .area-item { white-space: nowrap; }
+
+.w-especiales { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .2rem; }
+.w-especial {
+  padding: .15rem .5rem; border-radius: var(--radio-sm);
+  font-size: .8em; font-weight: 600; color: var(--carbon);
+  overflow-wrap: anywhere;
+}
+.w-especial--festivo { background: var(--rosado-claro); }
+.w-especial--conmemoracion { background: var(--lila-claro); }
+.w-especial__tipo { font-size: .82em; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--rojo-oscuro); }

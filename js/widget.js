@@ -26,6 +26,8 @@
     hoy: L.hoy(),
     actividades: [],
     cancelar: null,
+    cancelarEspeciales: null,
+    guardadas: [],
     rango: null
   };
 
@@ -49,6 +51,16 @@
   }
 
   function area(id) { return AREAS[id] || { id: id, nombre: 'Área sin configurar', color: '#848484' }; }
+
+  /** Áreas de la actividad (varias si es conjunta): punto de color y nombre corto. */
+  function etiquetasAreas(a, clase) {
+    var hijos = [];
+    L.areasDe(a).forEach(function (id, i) {
+      if (i) hijos.push(el('span', { clase: 'separador-area', 'aria-hidden': 'true', texto: '·' }));
+      hijos.push(el('span', { clase: 'area-item' }, [punto(id), area(id).corto || area(id).nombre]));
+    });
+    return el('span', { clase: clase }, hijos);
+  }
 
   function punto(id) {
     return el('span', { clase: 'punto', 'aria-hidden': 'true', estilo: '--color-area:' + area(id).color });
@@ -78,6 +90,12 @@
     if (rango === estado.rango) return;
     estado.rango = rango;
     if (estado.cancelar) estado.cancelar();
+    if (estado.cancelarEspeciales) estado.cancelarEspeciales();
+    estado.guardadas = [];
+    estado.cancelarEspeciales = datos.suscribirEspeciales(dias[0], dias[dias.length - 1], function (lista) {
+      estado.guardadas = lista;
+      dibujar();
+    });
     estado.cancelar = datos.suscribir(dias[0], dias[dias.length - 1], function (lista) {
       estado.actividades = lista;
       $('w-aviso').hidden = datos.modo !== 'demo';
@@ -104,9 +122,11 @@
       b.setAttribute('aria-pressed', String(b.dataset.modo === estado.modo));
     });
 
+    // Con ?area=…, una actividad conjunta se muestra si alguna de sus áreas coincide.
     var lista = estado.actividades.filter(function (a) {
-      return !estado.areas.length || estado.areas.indexOf(a.area) !== -1;
+      return !estado.areas.length || L.areasDe(a).some(function (id) { return estado.areas.indexOf(id) !== -1; });
     });
+    var especiales = L.especialesEnRango(dias[0], dias[dias.length - 1], estado.guardadas || []);
 
     var cont = $('w-dias');
     cont.textContent = '';
@@ -129,13 +149,24 @@
           esHoy ? el('span', { clase: 'w-hoy', texto: 'Hoy' }) : null
         ])
       ]);
+      // Fechas especiales (festivos y conmemoraciones) arriba del día.
+      var esp = L.especialesDelDia(especiales, dia);
+      if (esp.length) {
+        col.appendChild(el('ul', { clase: 'w-especiales' }, esp.map(function (x) {
+          return el('li', { clase: 'w-especial w-especial--' + x.tipo }, [
+            x.tipo === 'festivo' ? el('span', { clase: 'w-especial__tipo', texto: 'Festivo' }) : null,
+            x.tipo === 'festivo' ? ' ' : null,
+            x.titulo
+          ]);
+        })));
+      }
       var ul = el('ul', { clase: 'w-lista' });
       if (!delDia.length) ul.appendChild(el('li', { clase: 'w-vacio', texto: 'Sin actividades' }));
       delDia.forEach(function (a) {
         // Todo en una misma línea: ÁREA · actividad · hora · fechas (si existen).
         var varios = a.fin && a.fin !== a.inicio;
         ul.appendChild(el('li', { clase: 'w-act', estilo: '--color-area:' + area(a.area).color }, [
-          el('span', { clase: 'w-act__area' }, [punto(a.area), area(a.area).corto || area(a.area).nombre]),
+          etiquetasAreas(a, 'w-act__area'),
           ' ',
           el('span', { clase: 'w-act__titulo', texto: a.titulo }),
           a.horaInicio ? ' ' : null,

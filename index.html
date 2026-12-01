@@ -7,9 +7,9 @@
   <meta name="description" content="Actividades de todas las áreas del Centro de Capacitación Don Bosco en un solo calendario.">
   <meta name="theme-color" content="#fcecd7">
   <link rel="icon" type="image/png" href="assets/logos/LOGOS 2025 - FULLCOLOR - VERTICAL.png">
-  <link rel="stylesheet" href="css/tokens.css?v=2026112001">
-  <link rel="stylesheet" href="css/app.css?v=2026112001">
-  <link rel="stylesheet" href="css/print.css?v=2026112001" media="print">
+  <link rel="stylesheet" href="css/tokens.css?v=2026120101">
+  <link rel="stylesheet" href="css/app.css?v=2026120101">
+  <link rel="stylesheet" href="css/print.css?v=2026120101" media="print">
 </head>
 <body>
   <a class="saltar" href="#calendario">Saltar al calendario</a>
@@ -26,6 +26,7 @@
     </div>
     <div class="cabecera__acciones">
       <button type="button" class="boton boton--principal" id="btn-agregar">Agregar actividad</button>
+      <button type="button" class="boton" id="btn-especiales" hidden>Fechas especiales</button>
       <button type="button" class="boton" id="btn-sesion">Ingresar para editar</button>
     </div>
   </header>
@@ -80,6 +81,7 @@
       <button type="button" class="boton boton--icono" data-cerrar aria-label="Cerrar"><span aria-hidden="true">×</span></button>
     </div>
     <div class="dialogo__cuerpo">
+      <div id="dlg-dia-especiales" hidden></div>
       <ul class="lista-actividades" id="dlg-dia-lista"></ul>
     </div>
     <div class="dialogo__pie">
@@ -119,6 +121,15 @@
           <select id="f-area" name="area" required aria-describedby="e-area"></select>
           <p class="campo__error" id="e-area" role="alert"></p>
         </div>
+
+        <details class="otras-areas" id="otras-areas">
+          <summary>¿Actividad conjunta? Agregar otras áreas organizadoras</summary>
+          <fieldset class="otras-areas__campo">
+            <legend class="oculto">Otras áreas organizadoras</legend>
+            <p class="campo__ayuda" id="ayuda-areas"></p>
+            <div class="otras-areas__lista" id="f-areas-extra"></div>
+          </fieldset>
+        </details>
 
         <div class="filas" role="group" aria-labelledby="filas-titulo">
           <p class="oculto" id="filas-titulo">Actividades</p>
@@ -173,6 +184,38 @@
     </li>
   </template>
 
+  <!-- Fechas especiales (solo administrador) -->
+  <dialog class="dialogo" id="dlg-especiales" aria-labelledby="fe-dlg-titulo">
+    <div class="dialogo__cabeza">
+      <h2 class="dialogo__titulo" id="fe-dlg-titulo">Fechas especiales</h2>
+      <button type="button" class="boton boton--icono" data-cerrar aria-label="Cerrar"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="dialogo__cuerpo">
+      <p class="campo__ayuda">Festivos y conmemoraciones que aparecen en la parte de arriba de cada día, sin pertenecer a ningún área. Los festivos de Colombia se agregan solos.</p>
+      <form id="form-especial" class="fe-form" novalidate>
+        <div class="campo">
+          <label for="fe-fecha">Fecha</label>
+          <input id="fe-fecha" type="date" required>
+        </div>
+        <div class="campo fe-form__titulo">
+          <label for="fe-titulo">Nombre</label>
+          <input id="fe-titulo" type="text" maxlength="80" autocomplete="off" placeholder="Ej.: Día del contador">
+        </div>
+        <div class="campo">
+          <label for="fe-tipo">Tipo</label>
+          <select id="fe-tipo">
+            <option value="conmemoracion">Conmemoración</option>
+            <option value="festivo">Festivo</option>
+          </select>
+        </div>
+        <button type="submit" class="boton boton--principal fe-form__boton" id="btn-guardar-especial">Agregar</button>
+        <p class="campo__error fe-form__error" id="e-especial" role="alert"></p>
+      </form>
+      <h3 class="fe-periodo" id="fe-periodo"></h3>
+      <ul class="fe-lista" id="fe-lista"></ul>
+    </div>
+  </dialog>
+
   <!-- Contraseña -->
   <dialog class="dialogo dialogo--pequeno" id="dlg-clave" aria-labelledby="clave-titulo">
     <form id="form-clave" novalidate>
@@ -215,9 +258,9 @@
 
   <div class="notificacion" id="notificacion" role="status" aria-live="polite"></div>
 
-  <script src="js/config.js?v=2026112001"></script>
-  <script src="js/logic.js?v=2026112001"></script>
-  <script src="js/db.js?v=2026112001"></script>
-  <script src="js/app.js?v=2026112001"></script>
+  <script src="js/config.js?v=2026120101"></script>
+  <script src="js/logic.js?v=2026120101"></script>
+  <script src="js/db.js?v=2026120101"></script>
+  <script src="js/app.js?v=2026120101"></script>
 </body>
 </html>

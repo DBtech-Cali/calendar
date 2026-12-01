@@ -41,6 +41,13 @@ Se hace una sola vez. Toma unos 20 minutos.
    - **Contraseña:** la clave que compartirás con los líderes de proceso. Mínimo 6 caracteres; mejor 12 o más, con letras y números.
 4. En **Authentication → Configuración → Dominios autorizados**, agrega el dominio donde quedará publicada la aplicación (ver el paso 3), por ejemplo `dbtech-cali.github.io`.
 
+### 2.2 b) Crear la cuenta de administrador
+
+Para manejar las fechas especiales (conmemoraciones y festivos adicionales):
+
+1. En **Authentication → Usuarios → Agregar usuario**, crea un segundo usuario con **otro correo** y **otra contraseña**, que solo conozca el administrador. Te recomiendo un correo con el **dominio de la institución**, aunque ese buzón no exista: así nadie ajeno puede recibir correos de restablecimiento de contraseña.
+2. Escribe ese correo en `correoAdmin` de `js/config.js` y en la función `esAdmin()` de `firestore.rules`, y vuelve a publicar las reglas (paso 2.3).
+
 ### 2.3 Crear la base de datos y publicar las reglas
 
 1. **Compilación → Firestore Database → Crear base de datos**.
@@ -245,6 +252,7 @@ Cada actividad tiene:
 | Campo | Obligatorio | Notas |
 | --- | --- | --- |
 | Área | Sí | Una de las 12 áreas. |
+| Otras áreas | No | Para **actividades conjuntas**: hasta 2 áreas organizadoras más (3 en total). |
 | Fecha | Sí | Fecha de inicio. |
 | Actividad | Sí | Máximo 140 caracteres. |
 | Varios días | No | Al marcarla, se pide la fecha final. Máximo 60 días de duración (se cambia en `maxDiasDuracion`). |
@@ -253,7 +261,17 @@ Cada actividad tiene:
 - **Agregar varias de una vez:** se elige el área una sola vez y se escribe una actividad por fila (fecha, nombre, "Varios días", hora). Al pulsar **Enter** en una fila se pasa a la siguiente. Las filas vacías se ignoran.
 - Una actividad de varios días aparece en cada día que abarca.
 - En el calendario cada actividad muestra primero el **área** (color y nombre) y enseguida el **nombre**; debajo, la hora si la tiene. Las celdas del mes crecen para mostrar **todas** las actividades del día.
+- **Actividades conjuntas:** en el formulario, "¿Actividad conjunta? Agregar otras áreas organizadoras". La actividad muestra todas sus áreas (por ejemplo, «G. HUMANA · PASTORAL · ADMINISTRACIÓN») y sigue visible mientras al menos una de sus áreas esté activa en los filtros.
 - **Cruces de horario:** si una actividad con hora coincide con otra (de cualquier área o de otra fila del mismo formulario), aparece un aviso en esa fila. Para revisar cruces se asume que cada actividad dura 1 hora. El aviso **nunca impide guardar**: el botón cambia a «Guardar de todos modos».
+
+### Fechas especiales (festivos y conmemoraciones)
+
+Aparecen en la parte de arriba de cada día, sin pertenecer a ningún área: en el mes, la semana, la lista del día, el widget y el fondo de escritorio.
+
+- **Festivos de Colombia:** se calculan solos cada año (Ley 51 de 1983), incluidos los que se trasladan al lunes y los de Semana Santa. No hay que cargarlos.
+- **Conmemoraciones y otros festivos** (por ejemplo, "Día del contador" o "Día del santo patrono"): solo los puede agregar o quitar el **administrador**. Al ingresar con la contraseña de administrador aparece el botón **"Fechas especiales"**.
+
+La contraseña de administrador también sirve para agregar y editar actividades. Las personas siempre escriben solo la contraseña: el sistema reconoce si es la de líderes o la de administrador.
 
 ### Estructura de archivos
 
@@ -280,7 +298,14 @@ docs/identidad/       manual de identidad gráfica
 
 ### Datos en Firestore
 
-Colección `actividades`. Cada documento tiene: `titulo`, `area`, `inicio` y `fin` (texto `AAAA-MM-DD`; si dura un día, `fin` = `inicio`), `horaInicio` (texto `HH:MM` o vacío) y `actualizado` (hora del servidor).
+Colección `actividades`. Cada documento tiene:
+- `titulo` y `area` (el área principal);
+- `areasExtra`, solo en las actividades conjuntas (lista de 1 o 2 áreas);
+- `inicio` y `fin` (texto `AAAA-MM-DD`; si dura un día, `fin` = `inicio`);
+- `horaInicio` (texto `HH:MM` o vacío);
+- `actualizado` (hora del servidor).
+
+Colección `fechasEspeciales`: `fecha` (`AAAA-MM-DD`), `titulo` (máximo 80 caracteres), `tipo` (`festivo` o `conmemoracion`) y `actualizado`. Los festivos de Colombia no se guardan; se calculan.
 
 Las fechas se guardan como texto para evitar corrimientos por zona horaria. Cada pantalla consulta solo el periodo visible: desde 60 días antes, para incluir actividades largas que empezaron antes. Así el consumo queda dentro del plan gratuito.
 

@@ -2,11 +2,15 @@ rules_version = '2';
 
 // Reglas de Firestore · Cronograma institucional CCDB
 //
-// - Cualquiera puede LEER las actividades (el calendario es público).
-// - Solo la cuenta única de edición puede crear, modificar o eliminar.
-// - Se valida el esquema de cada actividad.
+// - Cualquiera puede LEER las actividades y las fechas especiales.
+// - Actividades: las crean, modifican o eliminan la cuenta de edición
+//   (líderes) y la cuenta de administrador.
+// - Fechas especiales (festivos adicionales y conmemoraciones): solo el
+//   administrador. Los festivos de Colombia se calculan solos y no se guardan.
+// - Se valida el esquema de cada documento.
 //
-// El correo de esEditor() debe ser el mismo de js/config.js (correoEdicion).
+// Los correos de esEditor() y esAdmin() deben ser los mismos de js/config.js
+// (correoEdicion y correoAdmin).
 // Si cambias las áreas en config.js, actualiza también la lista de ids de
 // áreas aquí abajo.
 
@@ -16,6 +20,11 @@ service cloud.firestore {
     function esEditor() {
       return request.auth != null
         && request.auth.token.email == 'ccdb@gmail.com';
+    }
+
+    function esAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'CORREO_ADMIN@ejemplo.org';
     }
 
     function areasValidas() {
@@ -31,21 +40,49 @@ service cloud.firestore {
       return v is string && (v == '' || v.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'));
     }
 
-    // Actividad: titulo, area, inicio, fin, horaInicio (opcional) y actualizado.
+    // Áreas adicionales de una actividad conjunta: hasta 2 (3 áreas en total),
+    // todas válidas y distintas de la principal.
+    function areasExtraValidas(a) {
+      return !('areasExtra' in a)
+        || (a.areasExtra is list
+            && a.areasExtra.size() >= 1 && a.areasExtra.size() <= 2
+            && a.areasExtra.hasOnly(areasValidas())
+            && !(a.area in a.areasExtra));
+    }
+
+    // Actividad: titulo, area, areasExtra (opcional), inicio, fin,
+    // horaInicio (opcional) y actualizado.
     function actividadValida(a) {
-      return a.keys().hasOnly(['titulo', 'area', 'inicio', 'fin', 'horaInicio', 'actualizado'])
+      return a.keys().hasOnly(['titulo', 'area', 'areasExtra', 'inicio', 'fin', 'horaInicio', 'actualizado'])
         && a.keys().hasAll(['titulo', 'area', 'inicio', 'fin', 'horaInicio', 'actualizado'])
         && a.titulo is string && a.titulo.size() > 0 && a.titulo.size() <= 140
         && a.area in areasValidas()
+        && areasExtraValidas(a)
         && esFecha(a.inicio) && esFecha(a.fin) && a.fin >= a.inicio
         && esHoraOVacio(a.horaInicio)
         && a.actualizado == request.time;
     }
 
+    // Fecha especial: fecha, titulo, tipo (festivo | conmemoracion) y actualizado.
+    function especialValida(e) {
+      return e.keys().hasOnly(['fecha', 'titulo', 'tipo', 'actualizado'])
+        && e.keys().hasAll(['fecha', 'titulo', 'tipo', 'actualizado'])
+        && esFecha(e.fecha)
+        && e.titulo is string && e.titulo.size() > 0 && e.titulo.size() <= 80
+        && e.tipo in ['festivo', 'conmemoracion']
+        && e.actualizado == request.time;
+    }
+
     match /actividades/{id} {
       allow read: if true;
-      allow create, update: if esEditor() && actividadValida(request.resource.data);
-      allow delete: if esEditor();
+      allow create, update: if (esEditor() || esAdmin()) && actividadValida(request.resource.data);
+      allow delete: if esEditor() || esAdmin();
+    }
+
+    match /fechasEspeciales/{id} {
+      allow read: if true;
+      allow create, update: if esAdmin() && especialValida(request.resource.data);
+      allow delete: if esAdmin();
     }
 
     // Todo lo demás queda cerrado.

@@ -119,3 +119,20 @@ html, body {
 
 /* Arriba, bajo el título, para que nunca lo tape la barra de tareas. */
 .franja__actualizado { margin: calc(-4 * var(--u)) 0 calc(2 * var(--u)); font-size: calc(14 * var(--u)); color: var(--greige); }
+
+/* Actividades conjuntas: varias áreas en la misma etiqueta. */
+.area-item { display: inline-flex; align-items: center; gap: .3em; }
+.separador-area { margin: 0 .25em; color: var(--greige); }
+
+/* Fechas especiales: festivos y conmemoraciones, arriba de las actividades del día. */
+.dia__especiales { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .18em; }
+.esp {
+  padding: .12em .5em; border-radius: .35em;
+  font-size: .8em; font-weight: 600; color: var(--carbon);
+  overflow-wrap: anywhere;
+}
+.esp--festivo { background: var(--rosado-claro); }
+.esp--conmemoracion { background: var(--lila-claro); }
+.esp__tipo { font-size: .85em; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--rojo-oscuro); }
+.act__area { flex-wrap: wrap; white-space: normal; }
+.act__area .area-item { white-space: nowrap; }
