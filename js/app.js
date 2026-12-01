@@ -369,11 +369,21 @@
         onclick: function () { alternarArea(a.id); }
       }, [punto(a.id), a.nombre]));
     });
+    // Un solo botón con doble función: si todas están visibles, las oculta
+    // (para luego encender solo las que se quieran ver); si no, las muestra todas.
+    var todasVisibles = estado.ocultas.length === 0;
     cont.appendChild(el('button', {
       type: 'button', clase: 'filtro filtro--todas',
-      disabled: estado.ocultas.length === 0,
-      onclick: function () { estado.ocultas = []; guardarOcultas(); dibujar(); }
-    }, ['Mostrar todas']));
+      onclick: function () {
+        estado.ocultas = todasVisibles ? C.areas.map(function (a) { return a.id; }) : [];
+        guardarOcultas();
+        dibujar();
+      }
+    }, [todasVisibles ? 'Ocultar todas' : 'Mostrar todas']));
+    if (estado.ocultas.length === C.areas.length) {
+      cont.appendChild(el('p', { clase: 'filtros__nota', role: 'status',
+        texto: 'Todas las áreas están ocultas. Toca las que quieras ver.' }));
+    }
   }
 
   function alternarArea(id) {

@@ -158,7 +158,7 @@ a { color: var(--rojo-oscuro); text-underline-offset: 3px; }
 }
 .filtro[aria-pressed='false'] .punto { background: transparent; }
 .filtro--todas { border-color: var(--texto-secundario); color: var(--texto-secundario); }
-.filtro--todas:disabled { cursor: default; border-color: var(--linea); color: var(--texto); }
+.filtros__nota { flex-basis: 100%; margin: .2rem 0 0; font-size: var(--t-pequeno); font-weight: 600; color: var(--texto-secundario); }
 
 /* Punto de color del área (siempre acompañado del nombre). */
 .punto {
