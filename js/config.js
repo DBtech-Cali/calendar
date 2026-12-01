@@ -39,7 +39,7 @@ window.CCDB_CONFIG = {
 
   /* Correo de la cuenta de ADMINISTRADOR (fechas especiales). Vacío = sin
    * administrador. Debe coincidir con el de firestore.rules (esAdmin). */
-  correoAdmin: '',
+  correoAdmin: 'informatica@ccdonbosco.org',
 
   /* Versión fijada del SDK de Firebase (compat) que se carga desde gstatic. */
   versionFirebase: '10.14.1',

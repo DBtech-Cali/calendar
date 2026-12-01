@@ -24,7 +24,7 @@ service cloud.firestore {
 
     function esAdmin() {
       return request.auth != null
-        && request.auth.token.email == 'CORREO_ADMIN@ejemplo.org';
+        && request.auth.token.email == 'informatica@ccdonbosco.org';
     }
 
     function areasValidas() {
